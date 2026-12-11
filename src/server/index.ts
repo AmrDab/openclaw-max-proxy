@@ -6,6 +6,7 @@
 import express from "express";
 import { createServer, Server } from "http";
 import { handleChatCompletions, handleModels, handleHealth } from "./routes.js";
+import { checkRequest, guardConfigFromEnv } from "./security.js";
 
 let serverInstance: Server | null = null;
 
@@ -21,7 +22,6 @@ function createApp(): express.Express {
     const app = express();
 
     // Middleware
-    app.use(express.json({ limit: "10mb" }));
 
     // Request logging (debug mode)
     app.use((req, _res, next) => {
@@ -31,18 +31,33 @@ function createApp(): express.Express {
         next();
     });
 
-    // CORS headers for local development
-    app.use((_req, res, next) => {
-        res.setHeader("Access-Control-Allow-Origin", "*");
-        res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    // Local-only access (see security.ts): loopback Host, no browser origins unless allow-listed, optional
+    // API key. Runs before body parsing would matter and before every route, because each chat request runs
+    // the Claude CLI on this machine.
+    const guard = guardConfigFromEnv();
+    app.use((req, res, next) => {
+        const result = checkRequest({ method: req.method, headers: req.headers }, guard);
+        if (!result.ok) {
+            res.status(result.status).json({
+                error: { message: result.message, type: "invalid_request_error", code: result.code },
+            });
+            return;
+        }
+        if (result.corsOrigin) {
+            res.setHeader("Access-Control-Allow-Origin", result.corsOrigin);
+            res.setHeader("Vary", "Origin");
+            res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        }
+        if (req.method === "OPTIONS") {
+            res.sendStatus(204);
+            return;
+        }
         next();
     });
 
-    // Handle OPTIONS preflight
-    app.options("*", (_req, res) => {
-        res.sendStatus(200);
-    });
+    // Body parsing only after the guard has accepted the request
+    app.use(express.json({ limit: "10mb" }));
 
     // Routes
     app.get("/health", handleHealth);

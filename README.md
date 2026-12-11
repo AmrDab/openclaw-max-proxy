@@ -28,6 +28,15 @@ You (chat via Telegram/Discord/WebChat/etc.)
 
 ---
 
+
+## Security
+
+Every request to this proxy runs the Claude CLI on your machine, so the server only answers local clients:
+
+- It listens on `127.0.0.1` and refuses any `Host` header that is not a loopback name (blocks DNS-rebinding pages). Add names with `PROXY_ALLOWED_HOSTS=myhost.local`.
+- It refuses requests sent by web pages (any request with an `Origin` header) and sends no CORS headers, unless you list the origin in `PROXY_ALLOWED_ORIGINS=http://localhost:5173`.
+- Set `PROXY_API_KEY=<random string>` to require `Authorization: Bearer <key>` on every request. Recommended on shared machines; most OpenAI-compatible clients already send an API key field, so put the same value there.
+
 ## Prerequisites
 
 1. **OpenClaw** installed and running
