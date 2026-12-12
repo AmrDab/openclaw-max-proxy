@@ -96,10 +96,12 @@ function loadOrCreateDeviceKey(): DeviceKey {
     // Ensure directory exists
     const dir = path.dirname(keyPath);
     if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     }
 
-    fs.writeFileSync(keyPath, JSON.stringify(deviceKey, null, 2));
+    // Private key: owner-only (the default umask leaves it readable by other users)
+    fs.writeFileSync(keyPath, JSON.stringify(deviceKey, null, 2), { mode: 0o600 });
+    fs.chmodSync(keyPath, 0o600);
     return deviceKey;
 }
 
